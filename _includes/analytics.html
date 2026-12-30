@@ -1,0 +1,15 @@
+<script>
+  // 추적 거부를 켠 방문자는 세지 않는다. 화면 전환으로 연 글은 GA4가 주소 변화를 보고 스스로 센다.
+  if (![navigator.doNotTrack, window.doNotTrack, navigator.msDoNotTrack].some(function (v) { return v === '1' || v === 'yes' })) {
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments) }
+    gtag('js', new Date());
+    gtag('config', '{{ site.google_analytics }}');
+    addEventListener('load', function () {
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://www.googletagmanager.com/gtag/js?id={{ site.google_analytics }}';
+      document.head.append(s);
+    });
+  }
+</script>

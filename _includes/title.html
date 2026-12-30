@@ -1,0 +1,4 @@
+{%- comment -%} 제목을 " - " 앞뒤로 나눈다. main과 sub를 만든다. {%- endcomment -%}
+{%- assign parts = include.title | replace: ' — ', ' - ' | split: ' - ' -%}
+{%- assign main = parts | first -%}
+{%- assign sub = parts | shift | join: ' - ' -%}

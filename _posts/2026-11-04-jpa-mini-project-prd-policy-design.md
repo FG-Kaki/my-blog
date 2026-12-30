@@ -1,5 +1,6 @@
 ---
 layout: post
+kind: project
 title: "규칙은 어디에 둘까 - PRD로 설계한 메뉴 관리 미니 프로젝트의 계층과 정책 분리"
 date: 2026-11-04 09:10:00 +0900
 categories: [JPA]

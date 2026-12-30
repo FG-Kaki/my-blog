@@ -1,0 +1,7 @@
+---
+layout: default
+view: projects
+---
+<h1 class="unseen">{{ page.title }}</h1>
+{% assign posts = site.posts | where: 'kind', 'project' %}
+{% for post in posts %}{% include row.html post=post %}{% endfor %}

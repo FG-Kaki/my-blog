@@ -1,5 +1,6 @@
 ---
 layout: post
+kind: project
 title: "AI Agent를 활용한 디자인 시스템 분석 — 역할 기반 권한 설정의 실전 가이드"
 date: 2026-09-04 15:00:00 +0900
 categories: [Frontend, AI]

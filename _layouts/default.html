@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="ko">
+{% include head.html %}
+<body data-view="{{ page.view | default: layout.view }}">
+  <a class="skip" href="#main">본문으로</a>
+  <canvas id="space" aria-hidden="true"></canvas>
+  {% include nav.html %}
+  <main id="main" tabindex="-1" data-view="{{ page.view | default: layout.view }}">
+{{ content }}
+  </main>
+</body>
+</html>

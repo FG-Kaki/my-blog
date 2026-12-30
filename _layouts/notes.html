@@ -1,0 +1,12 @@
+---
+layout: default
+view: notes
+---
+<h1 class="unseen">{{ page.title }}</h1>
+<div id="topics" role="group" aria-label="주제"></div>
+<button id="order" type="button" hidden></button>
+{% assign posts = site.posts | where: 'kind', 'note' %}
+<div id="list">
+{% for post in posts %}{% include row.html post=post %}{% endfor %}
+</div>
+<button id="more" type="button" hidden>더 보기</button>

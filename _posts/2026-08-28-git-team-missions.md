@@ -1,5 +1,6 @@
 ---
 layout: post
+kind: project
 title: "충돌은 Git이 아니라 사람이 만든다 - 5인 팀 협업 미션 다섯 판"
 date: 2026-08-28 18:00:00 +0900
 categories: [Git]

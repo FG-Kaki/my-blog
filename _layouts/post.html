@@ -1,0 +1,31 @@
+---
+layout: default
+view: post
+---
+{%- include title.html title=page.title -%}
+{%- assign topic = page.categories | first -%}
+<header>
+  <h1>{{ main | escape }}{% if sub != '' %} <small>{{ sub | escape }}</small>{% endif %}</h1>
+  <p class="meta">
+    {%- if page.kind == 'project' %}<a href="{{ '/projects/' | relative_url }}">프로젝트</a>
+    {%- else %}<a href="{{ '/notes/' | relative_url }}?topic={{ topic | url_encode }}">{{ topic | escape }}</a>{% endif -%}
+    <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: '%Y.%m.%d' }}</time></p>
+</header>
+<article data-kind="{{ page.kind }}">
+{{ content }}
+</article>
+{%- assign same = site.posts | where: 'kind', page.kind -%}
+{%- assign newer = nil -%}{%- assign older = nil -%}{%- assign found = false -%}
+{%- for p in same -%}
+  {%- assign first = p.categories | first -%}
+  {%- if page.kind == 'note' and first != topic -%}{%- continue -%}{%- endif -%}
+  {%- if found -%}{%- assign older = p -%}{%- break -%}{%- endif -%}
+  {%- if p.url == page.url -%}{%- assign found = true -%}{%- else -%}{%- assign newer = p -%}{%- endif -%}
+{%- endfor %}
+{% if older or newer %}
+<div class="around">
+  {% if older %}<a rel="prev" href="{{ older.url | relative_url }}">{% include title.html title=older.title %}<small>이전</small><span>{{ main | escape }}</span></a>{% endif %}
+  {% if newer %}<a rel="next" href="{{ newer.url | relative_url }}">{% include title.html title=newer.title %}<small>다음</small><span>{{ main | escape }}</span></a>{% endif %}
+</div>
+{% endif %}
+<section id="comments" aria-label="댓글" data-repo="{{ site.utterances.repo }}" data-term="{{ site.utterances.issue_term }}" data-label="{{ site.utterances.label }}" data-theme="{{ site.utterances.theme }}"></section>

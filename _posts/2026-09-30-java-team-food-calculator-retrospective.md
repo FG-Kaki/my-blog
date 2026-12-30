@@ -1,5 +1,6 @@
 ---
 layout: post
+kind: project
 title: "4명이 한 파일을 고치며 생긴 충돌과 입력 검증 누락 - 자바 식단 계산기 팀 실습 회고"
 date: 2026-09-30 10:00:00 +0900
 categories: [Java]

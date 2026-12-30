@@ -145,18 +145,18 @@ void main(){
 // d 거리, el 높이, roll 기울기, zoom 렌즈, ox·oy 화면에서의 자리, dim 밝기, veil 글자 쪽을 어둡게
 const WIDE = {
   home: { d: 13, el: .15, roll: -.32, zoom: 1.32, ox: .16, oy: .02, dim: 1, veil: 0 },
-  projects: { d: 11.5, el: .09, roll: -.62, zoom: 1.7, ox: .4, oy: .02, dim: 1, veil: 1 },
+  projects: { d: 13, el: .13, roll: -.42, zoom: 1.32, ox: .3, oy: .02, dim: 1, veil: 1 },
   notes: { d: 15, el: .5, roll: -.6, zoom: 1.5, ox: .3, oy: .05, dim: 1, veil: 1, far: 1 },
   about: { d: 9, el: .4, roll: .3, zoom: 1.35, ox: .3, oy: -.05, dim: 1, veil: 1 },
-  post: { d: 11.5, el: .13, roll: -1.05, zoom: 1.7, ox: .56, oy: .05, dim: .5, veil: 1 },
+  post: { d: 13, el: .14, roll: -.7, zoom: 1.32, ox: .4, oy: .03, dim: .5, veil: 1 },
   lost: { d: 5, el: .06, roll: .2, zoom: .9, ox: .1, oy: 0, dim: 1, veil: 0 },
 }
 const TALL = {
   home: { d: 12.5, el: .15, roll: -.42, zoom: .98, ox: .12, oy: -.03, dim: 1, veil: 0 },
-  projects: { d: 12, el: .1, roll: -.5, zoom: .8, ox: .1, oy: .24, dim: 1, veil: 0 },
+  projects: { d: 13, el: .14, roll: -.42, zoom: .52, ox: .12, oy: .29, dim: 1, veil: 0 },
   notes: { d: 15, el: .6, roll: -.3, zoom: .44, ox: 0, oy: .265, dim: 1, veil: 0, far: 1 },
   about: { d: 10, el: .3, roll: .35, zoom: .7, ox: .1, oy: .2, dim: 1, veil: 0 },
-  post: { d: 12, el: .14, roll: -.5, zoom: .7, ox: .3, oy: .42, dim: .55, veil: 0 },
+  post: { d: 13, el: .14, roll: -.5, zoom: .52, ox: .3, oy: .38, dim: .55, veil: 0 },
   lost: { d: 6, el: .06, roll: .2, zoom: .6, ox: .05, oy: 0, dim: 1, veil: 0 },
 }
 for (const views of [WIDE, TALL]) for (const v of Object.values(views)) v.far ??= 0 // 1이면 은하가 보일 만큼 멀다

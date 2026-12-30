@@ -1,6 +1,7 @@
 ---
 layout: post
 kind: project
+project: "Yahoo_Prompt, 프롬프트 자동 정리 서비스"
 title: "기획 문서를 화면으로 옮기는 문제, 클로드 디자인과 피그마 중 무엇으로 풀까"
 date: 2026-09-09 09:00:00 +0900
 categories: [Design]

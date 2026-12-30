@@ -1,0 +1,2 @@
+{%- include title.html title=include.post.title -%}
+<a class="work" href="{{ include.post.url | relative_url }}"><strong>{{ main | escape }}</strong>{% if sub != '' %}<em>{{ sub | escape }}</em>{% endif %}</a>

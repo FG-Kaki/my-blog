@@ -1,6 +1,7 @@
 ---
 layout: post
 kind: project
+project: "Yahoo_Prompt, 프롬프트 자동 정리 서비스"
 title: "규칙 기반 프롬프트 자동 정리 서비스의 카테고리 스키마를 어떻게 설계했나"
 date: 2026-09-07 10:00:00 +0900
 categories: [Frontend]

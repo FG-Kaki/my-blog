@@ -85,7 +85,7 @@ void main(){
 // 글자 뒤를 어둡게 하는 정도. 은하의 별도 함께 쓴다.
 const SHADE = `uniform vec2 res; uniform float dim, veil, edge, ramp, floorY, corner;
 float shadeAt(vec2 here){
-  float side = mix(1., .05 + .95 * smoothstep(edge - ramp * .4, edge + ramp, here.x), veil), low = 1. - floorY * smoothstep(.24, .46, 1. - here.y); vec2 m = vec2(here.x * res.x / res.y, 1. - here.y);
+  float side = mix(1., .05 + .95 * smoothstep(edge - ramp * .4, edge + ramp, here.x), veil), low = 1. - floorY * smoothstep(.19, .35, 1. - here.y); vec2 m = vec2(here.x * res.x / res.y, 1. - here.y);
   return dim * side * low * (corner > .5 ? mix(.1, 1., smoothstep(.14, .42, length(m))) : mix(.16, 1., smoothstep(.07, .19, m.y)));
 }`
 

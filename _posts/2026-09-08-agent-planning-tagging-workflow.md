@@ -1,6 +1,7 @@
 ---
 layout: post
 kind: project
+project: "Yahoo_Prompt, 프롬프트 자동 정리 서비스"
 title: "에이전트가 기획을 대신 정하는 문제를 [제안]/[?] 태깅 워크플로우로 해결하기"
 date: 2026-09-08 13:30:00 +0900
 categories: [Planning]

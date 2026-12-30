@@ -10,7 +10,8 @@ const view = () => document.body.dataset.view
 
 // ── 화면마다 하는 일 ──
 function notes() {
-  const list = $('#list'); if (!list) return
+  const list = $('#list'), topics = $('#topics')
+  topics.hidden = !list; if (!list) return topics.replaceChildren()
   const rows = list.rows ??= $$('.row', list), count = {}, q = new URLSearchParams(location.search)
   for (const r of rows) count[r.dataset.topic] = (count[r.dataset.topic] || 0) + 1
   const of = (r) => (count[r.dataset.topic] >= MIN_TOPIC ? r.dataset.topic : '기타'), sum = {}
@@ -27,20 +28,29 @@ function notes() {
   const chips = [null, ...names].map((t) => {
     const b = document.createElement('button'), n = document.createElement('small')
     b.type = 'button'; b.textContent = t || '전체'; n.textContent = t ? sum[t] : rows.length; b.append(n)
-    b.onclick = () => { topic = t; shown = FIRST; draw(true) }
+    b.onclick = () => { topic = t; shown = FIRST; draw(true); scrollTo(0, 0) }
     b.dataset.topic = t || ''
     return b
   })
-  $('#topics').replaceChildren(...chips)
+  topics.replaceChildren(...chips)
+  list.classList.add('dated')
   const order = $('#order'), more = $('#more')
   order.hidden = false
   order.onclick = () => { first = !first; shown = FIRST; draw(true) }
-  more.onclick = () => { const next = shown; shown += FIRST; draw(true); list.children[next]?.focus({ preventScroll: true }) }
+  more.onclick = () => { const next = shown; shown += FIRST; draw(true); $$('.row', list)[next]?.focus({ preventScroll: true }) }
 
   function draw(save) {
     const pick = rows.filter((r) => !topic || of(r) === topic), sorted = first ? pick.slice().reverse() : pick
-    list.replaceChildren(...sorted.slice(0, shown))
+    let last = ''
+    list.replaceChildren(...sorted.slice(0, shown).flatMap((r) => { // 날짜는 바뀔 때 한 번만 쓴다
+      const at = $('time', r).dateTime; if (at === last) return [r]
+      const h = document.createElement('h2'), [y, m, d] = at.split('-').map(Number); last = at
+      h.textContent = `${y === new Date().getFullYear() ? '' : y + '년 '}${m}월 ${d}일`
+      return [h, r]
+    }))
     for (const b of chips) b.setAttribute('aria-pressed', b.dataset.topic === (topic || ''))
+    const on = chips[names.indexOf(topic) + 1].getBoundingClientRect(), bar = topics.getBoundingClientRect()
+    topics.scrollLeft += on.left + on.width / 2 - bar.left - bar.width / 2 // 휴대폰에서는 고른 주제가 보이게 민다
     order.textContent = first ? '최신순으로' : '처음부터'
     more.hidden = sorted.length <= shown
     shine()
@@ -136,10 +146,10 @@ addEventListener('pointerdown', (e) => { press = [e.clientX, e.clientY] })
 addEventListener('click', (e) => { if (held >= 0 && Math.hypot(e.clientX - press[0], e.clientY - press[1]) < 6 && !e.target.closest('main, nav')) { const { rows } = $('#list'); visit(new URL(rows[rows.length - 1 - held].href), true) } })
 
 function day() {
-  const el = $('#day'); if (!el) return
+  const el = $('#day')
   const kst = Math.floor((Date.now() + 9 * 36e5) / 864e5), n = kst - Date.parse(el.dataset.start) / 864e5 + 1, all = +el.dataset.days
   if (n < 1 || n > all) return
-  el.textContent = `${n}일째 / ${all}일`; el.hidden = false
+  el.textContent = `부트캠프 ${n}일째`; el.hidden = false
 }
 
 function mark() {
@@ -153,7 +163,7 @@ function land() {
 }
 
 function open() {
-  moved = false; mark(); notes(); contents(); day(); land(); comments(); diagrams(turn)
+  moved = false; mark(); notes(); contents(); land(); comments(); diagrams(turn)
 }
 
 // ── 화면 옮기기 ──
@@ -210,7 +220,7 @@ let saving = 0
 addEventListener('scroll', () => { clearTimeout(saving); const at = here; saving = setTimeout(() => { if (at === location.pathname && at === here) keep() }, 150) }, { passive: true })
 for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) addEventListener(type, () => { moved = true }, { passive: true })
 
-open()
+day(); open()
 
 // ── 블랙홀 ── 글을 먼저 보여주고 나중에 붙인다.
 const canvas = $('#space')

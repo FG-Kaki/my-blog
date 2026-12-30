@@ -3,5 +3,16 @@ layout: default
 view: projects
 ---
 <h1 class="unseen">{{ page.title }}</h1>
-{% assign posts = site.posts | where: 'kind', 'project' %}
-{% for post in posts %}{% include row.html post=post %}{% endfor %}
+{%- comment -%} project 이름이 같은 글을 한 묶음으로 보여준다. 이름이 없으면 글 제목이 이름이 된다. {%- endcomment -%}
+{% assign groups = site.posts | where: 'kind', 'project' | group_by: 'project' %}
+{% for group in groups %}
+{%- if group.name == '' -%}
+  {%- for post in group.items %}<section>{% include title.html title=post.title %}
+  <h2>{{ main | escape }}</h2><time datetime="{{ post.date | date: '%Y-%m' }}">{{ post.date | date: '%Y.%m' }}</time>
+  {% include work.html post=post %}</section>
+  {%- endfor -%}
+{%- else %}<section>
+  <h2>{{ group.name | escape }}</h2><time datetime="{{ group.items.first.date | date: '%Y-%m' }}">{{ group.items.first.date | date: '%Y.%m' }}</time>
+  {% for post in group.items %}{% include work.html post=post %}{% endfor %}</section>
+{%- endif %}
+{% endfor %}

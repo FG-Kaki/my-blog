@@ -1,8 +1,8 @@
 // 블랙홀 하나가 있는 우주. 화면마다 카메라의 자리만 다르다.
 // 1) 가스 무늬를 한 번 굽고 2) 휘어진 빛의 길을 따라가며 가스의 빛과 그늘을 쌓고 3) 별, 번짐, 점 질감을 입힌다.
-import { DISTANCE, arriving, createGalaxy, spark } from './galaxy.js'
+import { DISTANCE, arriving, startGalaxy, spark } from './galaxy.js'
 
-const INNER = 2.05, OUTER = 10
+const INNER = 2.05, OUTER = 10, TAU = Math.PI * 2
 const SWITCH = .46 // 이만큼 멀어지면 블랙홀은 점이 되고, 그 점이 은하의 중심이 된다
 
 const VERT = `#version 300 es
@@ -149,6 +149,7 @@ const WIDE = {
   notes: { d: 15, el: .5, roll: -.6, zoom: 1.5, ox: .3, oy: .05, dim: 1, veil: 1, far: 1 },
   about: { d: 9, el: .4, roll: .3, zoom: 1.35, ox: .3, oy: -.05, dim: 1, veil: 1 },
   post: { d: 13, el: .14, roll: -.7, zoom: 1.32, ox: .4, oy: .03, dim: .5, veil: 1 },
+  star: { d: 15, el: .2, roll: -.5, zoom: 1.5, ox: .38, oy: .03, dim: .8, veil: 1, far: 1, dive: 1 },
   lost: { d: 5, el: .06, roll: .2, zoom: .9, ox: .1, oy: 0, dim: 1, veil: 0 },
 }
 const TALL = {
@@ -157,10 +158,12 @@ const TALL = {
   notes: { d: 15, el: .6, roll: -.3, zoom: .44, ox: 0, oy: .265, dim: 1, veil: 0, far: 1 },
   about: { d: 10, el: .3, roll: .35, zoom: .7, ox: .1, oy: .2, dim: 1, veil: 0 },
   post: { d: 13, el: .14, roll: -.5, zoom: .52, ox: .3, oy: .38, dim: .55, veil: 0 },
+  star: { d: 15, el: .2, roll: -.5, zoom: .6, ox: .26, oy: .37, dim: .8, veil: 0, far: 1, dive: 1 },
   lost: { d: 6, el: .06, roll: .2, zoom: .6, ox: .05, oy: 0, dim: 1, veil: 0 },
 }
-for (const views of [WIDE, TALL]) for (const v of Object.values(views)) v.far ??= 0 // 1이면 은하가 보일 만큼 멀다
-const APPROACH = { d: 4.2, el: .035, roll: .5, zoom: .8, ox: -.2, oy: -.1, dim: 0, veil: 0, far: 0 }
+for (const views of [WIDE, TALL]) for (const v of Object.values(views)) { v.far ??= 0; v.dive ??= 0 } // far 1이면 은하가 보일 만큼 멀고, dive 1이면 그 안의 별 하나 앞이다
+const APPROACH = { d: 4.2, el: .035, roll: .5, zoom: .8, ox: -.2, oy: -.1, dim: 0, veil: 0, far: 0, dive: 0 }
+const FALL = Math.log(DISTANCE / .02), SUN = .004 // 은하 전체에서 별 앞까지 다가가는 정도, 별의 반지름
 const KEYS = Object.keys(WIDE.home)
 const TIERS = [{ scale: 1, steps: 230 }, { scale: .7, steps: 210 }, { scale: .5, steps: 180 }, { scale: .38, steps: 140 }, { scale: .3, steps: 110 }]
 const BUDGET = 8, HURRY = 13 // 머물 때와 움직일 때 한 장을 그리는 데 쓸 시간(ms)
@@ -169,20 +172,24 @@ export function createSpace(canvas, { still = false, textEdge = () => .6 } = {})
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' })
   if (!gl || !(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'))) return null
 
-  const program = (frag, vert = VERT, names = ['a']) => {
-    const p = gl.createProgram()
-    for (const [type, text] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
-      const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s)
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s))
-    }
+  // 그래픽 코드 준비는 시작(begin)과 마무리(finish)로 나눈다. 그 사이에 done을 물으면 화면이 멈추지 않는다.
+  const parallel = gl.getExtension('KHR_parallel_shader_compile')
+  const begin = (frag, vert = VERT, names = ['a']) => {
+    const p = gl.createProgram(), parts = [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]].map(([type, text]) => { const s = gl.createShader(type); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s); return s })
     names.forEach((n, i) => gl.bindAttribLocation(p, i, n)); gl.linkProgram(p)
+    return { p, parts }
+  }
+  const done = ({ p }) => !parallel || gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)
+  const finish = ({ p, parts }) => {
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(parts.map((s) => gl.getShaderInfoLog(s)).join('') + gl.getProgramInfoLog(p))
     const at = {}
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const { name } = gl.getActiveUniform(p, i); at[name] = gl.getUniformLocation(p, name) }
     return { p, at }
   }
+  const program = (...code) => finish(begin(...code))
   const set = ({ p, at }, values) => {
     gl.useProgram(p)
-    for (const k in values) { if (!at[k]) continue; const v = values[k]; if (Array.isArray(v)) gl.uniform2f(at[k], ...v); else gl.uniform1f(at[k], v) }
+    for (const k in values) { if (!at[k]) continue; const v = values[k]; if (Array.isArray(v)) gl[`uniform${v.length}f`](at[k], ...v); else gl.uniform1f(at[k], v) }
   }
   const bind = ({ at }, textures) => Object.entries(textures).forEach(([k, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); if (at[k]) gl.uniform1i(at[k], i) })
   const texture = (w, h, inner, type, wrap) => {
@@ -200,7 +207,7 @@ export function createSpace(canvas, { still = false, textEdge = () => .6 } = {})
   }
   const draw = () => gl.drawArrays(gl.TRIANGLES, 0, 3)
 
-  let rush, shot = null, tier = innerWidth < 821 ? 2 : 1, best = innerWidth < 821 ? 1 : 0, lost = false, skip = false, trace, finish, gas, buffers = [], W = 0, H = 0, w = 0, h = 0, dpr = 1
+  let rush, shot = null, body = null, tier = innerWidth < 821 ? 2 : 1, best = innerWidth < 821 ? 1 : 0, lost = false, skip = false, trace, finale, gas, buffers = [], W = 0, H = 0, w = 0, h = 0, dpr = 1
   function setup() {
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0)
@@ -208,7 +215,7 @@ export function createSpace(canvas, { still = false, textEdge = () => .6 } = {})
     gas = texture(...size, gl.RGBA8, gl.UNSIGNED_BYTE, gl.REPEAT)
     const f = target(gas); gl.viewport(0, 0, ...size); set(bake, { res: size }); draw(); gl.deleteFramebuffer(f)
     gl.bindTexture(gl.TEXTURE_2D, gas); gl.generateMipmap(gl.TEXTURE_2D)
-    trace = program(TRACE.replace('STEPS', TIERS[tier].steps)); finish = program(FINISH); rush = program(RUSH)
+    trace = program(TRACE.replace('STEPS', TIERS[tier].steps)); finale = program(FINISH); rush = program(RUSH)
   }
   function resize() {
     dpr = Math.min(devicePixelRatio || 1, 2); W = canvas.clientWidth; H = canvas.clientHeight
@@ -216,29 +223,69 @@ export function createSpace(canvas, { still = false, textEdge = () => .6 } = {})
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr)
     w = Math.round(W * TIERS[tier].scale); h = Math.round(H * TIERS[tier].scale)
     if (shot) { gl.deleteTexture(shot.t); gl.deleteFramebuffer(shot.f); shot = null }
+    if (body) { gl.deleteTexture(body.t); gl.deleteFramebuffer(body.f); body = null }
     for (const b of buffers) { gl.deleteTexture(b.light); gl.deleteTexture(b.path); gl.deleteFramebuffer(b.f) }
     buffers = [0, 1].map(() => { const light = texture(w, h, gl.RGBA16F, gl.HALF_FLOAT, gl.CLAMP_TO_EDGE), path = texture(w, h, gl.RGBA16F, gl.HALF_FLOAT, gl.CLAMP_TO_EDGE); gl.bindTexture(gl.TEXTURE_2D, path); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); return { light, path, f: target(light, path) } })
     fresh = true
   }
 
-  let view = 'home', cam = null, speed = {}, fresh = true, frame = 0, time = 40, last = 0, rest = 0, raf = 0, slow = 17
+  let view = 'home', cam = null, speed = {}, fresh = true, frame = 0, time = 40, last = 0, rest = 0, raf = 0, slow = 17, beat = 0
   let az = 0, tilt = 0, vaz = 0, vtilt = 0, mx = 0, my = 0, lx = 0, ly = 0, drag = null, scroll = 0, times = [], cost = 0
-  let galaxy = null, seats = null
-  const universe = () => { if (galaxy || lost) return galaxy; galaxy = createGalaxy({ gl, program, set, bind, texture, target, draw, shade: SHADE }); if (seats) { galaxy.seat(seats.n); galaxy.light(seats.lit, seats.over) } return galaxy }
+  // 은하와 천체의 그래픽 코드는 뒤에서 준비한다. 다 되기 전에는 null이고, 그동안 화면은 멈추지 않는다.
+  let galaxy = null, seats = null, nursery = null, dawn = 1, warm = 0
+  const universe = () => {
+    if (galaxy || lost) return galaxy
+    nursery ??= startGalaxy({ gl, begin, done, finish, set, bind, texture, target, draw, shade: SHADE })
+    if (!nursery.ready()) return null
+    galaxy = nursery.build(); rest = 0
+    if (seats) {
+      galaxy.seat(seats.n); galaxy.light(seats.lit, seats.over)
+      if (view === 'notes' && seats.lit) want = { list: [...seats.lit.keys()].filter((i) => seats.lit[i]), at: performance.now() }
+    }
+    if (view === 'star') land()
+    return galaxy
+  }
+  const land = () => { spot = galaxy.spot(star.i); drift = [0, 0, 0]; seen = star; gap = 0; fade = galaxy.body(star.kind) ? 1 : 0; if (!cam || cam.dive > .5) az = facing(star.i) }
   const goal = () => {
-    const g = (W < 821 ? TALL : WIDE)[view]
-    if (view !== 'notes' || W < 821) return g
-    const edge = textEdge(), room = W * (1 - edge), R = Math.max(200, Math.min(H * .85, room * 1.05)) // 글 옆 자리를 채우고 바깥쪽은 화면 밖으로 나간다
+    const g = { ...(W < 821 ? TALL : WIDE)[view] }
+    if (cam) { // 은하를 거쳐서 드나든다
+      if (!galaxy && g.far && cam.far < SWITCH) { g.far = Math.min(g.far, SWITCH * .5); g.dive = 0 } // 은하가 준비될 때까지 물러나며 기다린다
+      if (g.dive && cam.far < .9) g.dive = 0
+      else if (g.dive) g.dive = Math.min(1, Math.max(.3, Math.log(DISTANCE / Math.max(.02, gap * 2.4)) / FALL)) // 별에 가까워진 만큼만 다가간다
+      if (!g.far && cam.dive > .2) g.far = 1
+    }
+    const huge = view === 'star' && star.kind === 4 // 적색거성은 화면 밖으로 넘칠 만큼 크다
+    if (huge && W < 821) { g.zoom *= 1.06; g.ox += .08 }
+    if (!g.far || W < 821 || view !== 'notes' && view !== 'star') return g
+    const edge = textEdge(), room = W * (1 - edge)
+    if (view === 'star') return { ...g, ox: edge + (1 - edge) * (huge ? .97 : .64) - .5, zoom: Math.max(.9, Math.min(H * .33, room * .62) / H * .02 / SUN) * (huge ? 1.4 : 1) }
+    const R = Math.max(200, Math.min(H * .85, room * 1.05)) // 글 옆 자리를 채우고 바깥쪽은 화면 밖으로 나간다
     return { ...g, ox: edge / 2 + .008, zoom: R / H * DISTANCE / .9 }
   }
 
   // 은하를 도는 카메라. 평소에는 천천히 돌고, 보려는 글의 별이 안 보이면 보이는 쪽으로 돌아간다.
   const DRIFT = .035, REST = { reach: .1, near: 1 }
   let orbit = { ...REST }, pace = { reach: 0, near: 0 }, aim = null, want = null
+  // 글의 별. spot은 카메라가 따라가는 자리, seen은 지금 그리는 별이다. 다른 별로 갈 때는 조금 물러났다가 다가간다.
+  let star = null, seen = null, spot = [0, 0, 0], drift = [0, 0, 0], gap = 0, fade = 1
+  const gapFrom = (d) => d * 14 // 떠나온 별은 조금만 멀어져도 흐려진다
+  const base = (a, reach) => [-reach * Math.sin(a), 0, reach * Math.cos(a)]
+  const facing = (i) => galaxy.angle(i) - Math.PI / 2 + .42 // 은하의 중심이 별 옆으로 보이는 방향
+  const near = (a, to) => { const d = to - a; return a + d - Math.round(d / TAU) * TAU }
+  function follow(dt) {
+    if (!star || !galaxy) return 0
+    const to = galaxy.spot(star.i); let left = 0, fast = 0
+    for (let k = 0; k < 3; k++) { drift[k] += ((to[k] - spot[k]) * 23 - 9.6 * drift[k]) * dt; spot[k] += drift[k] * dt; left += (to[k] - spot[k]) ** 2; fast += Math.abs(drift[k]) }
+    gap = Math.sqrt(left)
+    const old = seen === star ? 1 : Math.hypot(...galaxy.spot(seen.i).map((v, k) => v - spot[k]))
+    if (seen !== star && gap < old) seen = star // 가운데를 지나면 새 별을 그린다. 바뀌는 순간에는 둘 다 흐리다
+    fade += ((!galaxy.body(seen.kind) ? 0 : seen === star && gap < .25 ? 1 : seen === star ? 0 : Math.max(0, 1 - gapFrom(old) )) - fade) * (1 - Math.exp(-9 * dt))
+    return fast
+  }
   const close = (i) => (i < 0 ? REST : { reach: galaxy.radius(i) * .5, near: .8 })
   function face(list) { // 가장 조금 돌아서 별이 잘 보이는 방향
     const g = goal(), one = list.length === 1, shape = close(one ? list[0] : -1), small = W < 821, left = small ? 0 : textEdge(), low = small ? .42 : 1
-    const seen = (i, a, room = .06) => { const [x, y, front] = galaxy.where(i, { ...g, reach: shape.reach * shape.near, far: DISTANCE * shape.near, az: a, off: [g.ox * W / H, g.oy], res: [W, H] }); return x > left + room && x < 1 - room && y > .07 && y < low - room * 2 && front > .3 }
+    const seen = (i, a, room = .06) => { const [x, y, front] = galaxy.where(i, { ...g, at: base(a, shape.reach * shape.near), far: DISTANCE * shape.near, az: a, off: [g.ox * W / H, g.oy], res: [W, H] }); return x > left + room && x < 1 - room && y > .07 && y < low - room * 2 && front > .3 }
     if (one && seen(list[0], az, .03)) return az
     let best = null, most = 0
     for (let k = 0; k <= 32; k++) for (const s of k ? [1, -1] : [1]) {
@@ -254,7 +301,8 @@ export function createSpace(canvas, { still = false, textEdge = () => .6 } = {})
       aim = want.free ? null : want.stay ? { az, shape: { ...orbit }, hold: true } : { az: face(want.list), shape: close(want.list.length === 1 ? want.list[0] : -1), hold: want.list.length === 1 }
       want = null
     }
-    if (view !== 'notes') { aim = want = null; vaz *= Math.exp(-5 * dt); az += .004 * dt }
+    if (view === 'star' && galaxy && star) { aim = want = null; const to = near(az, facing(star.i) + .1 * Math.sin(time * .06)); vaz += ((to - az) * 9 - 6 * vaz) * dt }
+    else if (view !== 'notes') { aim = want = null; vaz *= Math.exp(-5 * dt); az += .004 * dt }
     else if (aim && !drag) {
       vaz += ((aim.az - az) * 4.4 - 4.2 * vaz) * dt
       if (!aim.hold && Math.abs(aim.az - az) < .06) aim = null
@@ -271,23 +319,33 @@ export function createSpace(canvas, { still = false, textEdge = () => .6 } = {})
     const el = Math.max(.02, Math.min(1.5, cam.el + tilt + ly * .025))
     gl.bindFramebuffer(gl.FRAMEBUFFER, to.f); gl.viewport(0, 0, w, h)
     const pose = { off: [cam.ox * w / h, cam.oy], el, roll: cam.roll + lx * .025, zoom: cam.zoom, az, time }
-    const pull = still ? 0 : Math.min(.5, Math.abs(speed.far || 0) * .3), f = cam.far, values = { ...pose, res: [w, h], jit: [halton(frame % 16 + 1, 2), halton(frame % 16 + 1, 3)], frame, keep: fresh ? 0 : pull > .02 ? .2 : moving ? .55 : f > SWITCH ? .75 : .88 }, away = DISTANCE * orbit.near * Math.exp((f - 1) * 3.6), reach = orbit.reach * away / DISTANCE
-    if (f > SWITCH && universe()) galaxy.haze({ ...values, far: away, reach, show: arriving(f) }, from.light)
+    const pull = still ? 0 : Math.min(.5, Math.abs(speed.far || 0) * .3 + Math.abs(speed.dive || 0) * .2), f = cam.far, sink = Math.exp(-FALL * cam.dive), values = { ...pose, res: [w, h], jit: [halton(frame % 16 + 1, 2), halton(frame % 16 + 1, 3)], frame, keep: fresh ? 0 : pull > .02 ? .2 : moving ? .55 : f > SWITCH ? .75 : .88 }, away = DISTANCE * orbit.near * Math.exp((f - 1) * 3.6) * sink, left = Math.max(0, (sink ** 1.7 - Math.exp(-FALL * 1.7)) / (1 - Math.exp(-FALL * 1.7)))
+    // 다가가는 동안 별이 화면에서 달아나지 않도록 거리와 함께 줄인다
+    const from0 = base(az, orbit.reach * orbit.near), at = cam.dive > .0005 ? from0.map((v, k) => spot[k] + (v - spot[k]) * left) : from0
+    const sunny = { at, dive: cam.dive, sun: seen && galaxy ? galaxy.spot(seen.i) : [0, 0, 0], sunR: SUN, sunShow: seen && galaxy?.body(seen.kind) ? Math.min(1, Math.max(0, (cam.dive - .16) / .2)) * fade : 0, stand: seen && galaxy ? facing(seen.i) : 0, cover: [1.04, .95, .1, .08, .96, .8][seen?.kind ?? 0], heat: seen?.heat ?? 0, seed: seen?.seed ?? 0 }
+    if (f > SWITCH && galaxy) {
+      const scene = { ...values, ...sunny, far: away, show: arriving(f) }
+      if (sunny.sunShow > 0) { // 천체를 먼저 따로 그리고 은하가 그 위에 겹친다
+        if (!body) { const t = texture(w, h, gl.RGBA16F, gl.HALF_FLOAT, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); body = { t, f: target(t) } }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, body.f); gl.viewport(0, 0, w, h); galaxy.near(seen.kind, scene); gl.bindFramebuffer(gl.FRAMEBUFFER, to.f)
+      }
+      galaxy.haze(scene, from.light, body?.t ?? gas)
+    }
     else { set(trace, { ...values, dist: cam.d * Math.exp(9 * f), show: Math.min(1, Math.max(0, (SWITCH - f) / .1)) }); bind(trace, { gas, oldLight: from.light, oldPath: from.path }); draw() }
     gl.bindTexture(gl.TEXTURE_2D, to.light); gl.generateMipmap(gl.TEXTURE_2D)
     if (pull > .004 && !shot) { const t = texture(canvas.width, canvas.height, gl.RGBA8, gl.UNSIGNED_BYTE, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); shot = { t, f: target(t) } }
     const blur = pull > .004
     gl.bindFramebuffer(gl.FRAMEBUFFER, blur ? shot.f : null); gl.viewport(0, 0, canvas.width, canvas.height)
-    const screen = { ...pose, dot1: dpr, res: [canvas.width, canvas.height], dim: cam.dim * read, veil: cam.veil, edge: textEdge(), ramp: .24 - .14 * Math.min(1, Math.max(0, f)), floorY: small && inner ? .95 : 0, corner: small ? 0 : 1 }
-    set(finish, { ...screen, coarse: .82 - .6 * arriving(f), cell: Math.max(1, Math.round(1.5 * dpr)), ang: 1 / (canvas.height * cam.zoom) }); bind(finish, { light: to.light, path: to.path }); draw()
-    if (galaxy && f > .25) galaxy.points({ ...screen, far: away, reach }, f)
+    const screen = { ...pose, dot1: dpr, res: [canvas.width, canvas.height], dim: cam.dim * read * dawn, veil: cam.veil, edge: textEdge(), ramp: .24 - .14 * Math.min(1, Math.max(0, f)), floorY: small && inner ? .95 : 0, corner: small ? 0 : 1 }
+    set(finale, { ...screen, coarse: .82 - .6 * arriving(f), cell: Math.max(1, Math.round(1.5 * dpr)), ang: 1 / (canvas.height * cam.zoom) }); bind(finale, { light: to.light, path: to.path }); draw()
+    if (galaxy && f > .25) galaxy.points({ ...screen, ...sunny, far: away }, f)
     if (blur) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); set(rush, { ...screen, pull, frame }); bind(rush, { shot: shot.t }); draw() }
     fresh = false; frame++
   }
   const quit = () => { lost = true; stop(); canvas.dispatchEvent(new Event('space-lost')) }
   // 화면 주기가 아니라 실제로 그리는 데 걸린 시간을 재서 화질을 정한다.
   function measure(moving) {
-    const b = new Uint8Array(4), wait = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b)
+    const b = new Uint8Array(4), wait = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, b) }
     wait(); const t = performance.now(); render(moving); wait(); times.push(performance.now() - t)
     if (times.slice(-2).filter((v) => v > 200).length > 1) return quit() // 그래픽 카드 없이 그리는 기기
     if (times.length < 5) return
@@ -303,7 +361,15 @@ export function createSpace(canvas, { still = false, textEdge = () => .6 } = {})
     raf = requestAnimationFrame(tick)
     const dt = Math.min(.05, (now - last) / 1000); last = now
     if (canvas.clientWidth !== W || canvas.clientHeight !== H) resize()
-    const g = goal(), leap = Math.abs(g.far - cam.far) > .003 || Math.abs(speed.far) > .01; let moving = 0
+    if (nursery && !galaxy) universe()
+    if (!galaxy && cam.far > SWITCH) { // 은하에서 시작했는데 아직 준비 중이다
+      dawn = 0; const g = goal()
+      if (g.far) { universe(); return }
+      cam = g; fresh = true
+    }
+    dawn = Math.min(1, dawn + dt * 1.6)
+    if (galaxy && (view === 'notes' || view === 'star') && warm < galaxy.kinds && (!seen || galaxy.body(seen.kind)) && galaxy.body(warm)) warm++ // 다른 천체도 하나씩 준비해 둔다
+    const g = goal(), leap = Math.abs(g.far - cam.far) > .003 || Math.abs(speed.far) > .01 || Math.abs(g.dive - cam.dive) > .003; let moving = view === 'star' ? follow(dt) : 0
     for (const k of KEYS) { // 도중에 목적지가 바뀌어도 속도가 이어지는 용수철
       const o = leap ? 4.4 : k === 'dim' || k === 'veil' ? 3.2 : 2.3, a = (g[k] - cam[k]) * o * o - 2 * o * speed[k]
       speed[k] += a * dt; cam[k] += speed[k] * dt; moving = Math.max(moving, Math.abs(speed[k]))
@@ -315,20 +381,27 @@ export function createSpace(canvas, { still = false, textEdge = () => .6 } = {})
     moving += Math.abs(vtilt) + Math.abs(mx - lx) * .4 + Math.abs(my - ly) * .4
     rest = moving > .02 ? 0 : rest + dt
     if (view === 'post' && rest > 3) return // 글을 읽는 동안에는 멈춘다
+    if (view === 'star' && rest > 3) { if (W < 821 || (beat = (beat + 1) % 4)) return; time += dt * 4; return render(false) } // 별은 읽는 동안에도 천천히 끓는다
     if (rest > 1 && (skip = !skip)) return // 가스만 흐를 때는 두 번에 한 번만 그린다
     time += rest > 1 ? dt * 2 : dt
     if (slow >= 0 && ++slow > 20) measure(moving > .02); else render(moving > .02)
   }
   const start = () => { if (!still && !raf && !lost) { last = performance.now(); raf = requestAnimationFrame(tick) } }
   const stop = () => { cancelAnimationFrame(raf); raf = 0 }
-  const photo = () => { cam = { ...goal() }; galaxy?.settle(); fresh = true; for (let i = 0; i < 24; i++) render(false) }
+  let wait = 0
+  const photo = () => {
+    clearTimeout(wait); cam = null; cam = { ...goal() }
+    if (cam.far && !lost && !(universe() && (view !== 'star' || galaxy.body(star.kind)))) { wait = setTimeout(photo, 120); return }
+    if (view === 'star') { land(); az = facing(star.i) }
+    galaxy?.settle(); fresh = true; for (let i = 0; i < 24; i++) render(false)
+  }
 
   setup(); resize()
   addEventListener('visibilitychange', () => (document.hidden ? stop() : start()))
   addEventListener('scroll', () => { scroll = scrollY; rest = 0; if (still) photo() }, { passive: true })
   addEventListener('resize', () => { if (still) { resize(); photo() } else rest = 0 })
   addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse' && view !== 'post') { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1 }
+    if (e.pointerType === 'mouse' && view !== 'post' && view !== 'star') { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1 }
     if (!drag || drag.id !== e.pointerId) return
     vaz += (e.clientX - drag.x) * .03; vtilt += (e.clientY - drag.y) * .012; drag.x = e.clientX; drag.y = e.clientY
   })
@@ -341,8 +414,13 @@ export function createSpace(canvas, { still = false, textEdge = () => .6 } = {})
   return {
     // intro: 처음 들어왔을 때 블랙홀 곁을 스쳐 물러난다
     prepare() { if (!still) universe() }, // 처음 물러날 때 멈칫하지 않게 미리 만든다
-    go(name, { instant = false, intro = false } = {}) {
-      view = name in WIDE ? name : 'home'; rest = 0
+    go(name, { instant = false, intro = false, note = null } = {}) {
+      view = name === 'post' && note ? 'star' : name in WIDE ? name : 'home'; rest = 0
+      if (view === 'star') { // note.i는 오래된 글부터 센 순서, note.n은 노트 수
+        if (seats?.n !== note.n) seats = { n: note.n, lit: null, over: -1, topic: '' }
+        star = { ...note, seed: (note.i * .6180339 + .137) % 1 }; universe()?.seat(note.n)
+        if (galaxy && (!cam || cam.dive < .12 || !seen)) land()
+      }
       if (still) return photo()
       if (!cam || instant) { cam = { ...(intro ? APPROACH : goal()) }; fresh = true; for (const k of KEYS) speed[k] = 0 }
       start()

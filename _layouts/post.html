@@ -11,10 +11,11 @@ view: post
     {%- else %}<a href="{{ '/notes/' | relative_url }}?topic={{ topic | url_encode }}">{{ topic | escape }}</a>{% endif -%}
     <time datetime="{{ page.date | date_to_xmlschema }}">{{ page.date | date: '%Y.%m.%d' }}</time></p>
 </header>
-<article data-kind="{{ page.kind }}">
+{%- assign same = site.posts | where: 'kind', page.kind -%}
+{%- if page.kind == 'note' -%}{%- for p in same -%}{%- if p.url == page.url -%}{%- assign star = same.size | minus: forloop.index -%}{%- break -%}{%- endif -%}{%- endfor -%}{%- endif %}
+<article data-kind="{{ page.kind }}"{% if page.kind == 'note' %} data-star="{{ star }}" data-stars="{{ same.size }}" data-topic="{{ topic | escape }}"{% endif %}>
 {{ content }}
 </article>
-{%- assign same = site.posts | where: 'kind', page.kind -%}
 {%- assign newer = nil -%}{%- assign older = nil -%}{%- assign found = false -%}
 {%- for p in same -%}
   {%- assign first = p.categories | first -%}

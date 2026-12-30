@@ -7,6 +7,11 @@ const MIN_TOPIC = 3 // 글이 이보다 적은 주제는 '기타'로 묶는다
 
 let space = null, here = location.pathname, turn = 0, moved = false
 const view = () => document.body.dataset.view
+// 노트 글이면 은하에서 그 글의 별. 주제가 천체의 종류와 색을 정한다(붉은 별 0에서 푸른 별 1까지).
+const SUN = 0, CRADLE = 1, SHROUD = 2, BEACON = 3, GIANT = 4, PAIR = 5 // 항성, 어린 별, 백색왜성, 펄서, 적색거성, 쌍성
+const SORT = { Java: [GIANT, .07], Spring: [SHROUD, .5], React: [BEACON, .95], MySQL: [CRADLE, .4], JavaScript: [PAIR, .42], CSS: [SUN, .9], JPA: [SUN, .34], HTML: [SUN, .08], Git: [SUN, .14], TypeScript: [SUN, .72] }
+const note = (from = document) => { const d = $('article[data-star]', from)?.dataset; if (!d) return null; const [kind, heat] = SORT[d.topic] ?? [SUN, .55]; return { i: +d.star, n: +d.stars, kind, heat } }
+const place = (from, v) => (v === 'notes' ? 'galaxy' : note(from) ? 'star' : 'hole')
 
 // ── 화면마다 하는 일 ──
 function notes() {
@@ -195,11 +200,11 @@ async function visit(url, push) {
   here = url.pathname
   const main = document.adoptNode($('main', next))
   // 은하와 블랙홀 사이를 뛰어넘을 때는 그 모습이 먼저 보이고 글은 한 박자 늦게 나온다
-  main.classList.toggle('leap', !!space && !canvas.hidden && (view() === 'notes') !== (main.dataset.view === 'notes'))
+  main.classList.toggle('leap', !!space && !canvas.hidden && place(document, view()) !== place(main, main.dataset.view))
   $('main').replaceWith(main)
   document.body.dataset.view = main.dataset.view
   held = -1; tip.hidden = true; document.documentElement.classList.remove('star')
-  space?.go(view())
+  space?.go(view(), { note: note() })
   open()
   if (push) main.focus({ preventScroll: true })
 }
@@ -232,7 +237,7 @@ import('./space.js' + version).then(({ createSpace }) => {
   if (!space) return flat()
   let intro = false
   try { intro = view() === 'home' && !sessionStorage.getItem('seen'); sessionStorage.setItem('seen', '1') } catch {}
-  space.go(view(), { intro })
+  space.go(view(), { intro, note: note() })
   $('#list')?.shine?.()
   setTimeout(() => space.prepare(), intro ? 4500 : 1500)
 }).catch((e) => { console.warn(e); flat() })

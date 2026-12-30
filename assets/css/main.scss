@@ -17,6 +17,7 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
 .flat [data-view=home]::before, .flat [data-view=lost]::before { background-image: url(../images/still-home.webp); background-position: center; }
 .flat [data-view=notes]::before { background-image: url(../images/still-notes.webp); }
 .flat [data-view=post]::before { opacity: .4; }
+.flat [data-view=post]:has(article[data-star])::before { background-image: url(../images/still-notes.webp); }
 @media (max-width: 820px) {
   .flat body:not([data-view=home], [data-view=lost])::before { position: absolute; bottom: auto; height: 46vh; background-position: 92% center; -webkit-mask: linear-gradient(transparent, #000 35%, #000 60%, transparent); mask: linear-gradient(transparent, #000 35%, #000 60%, transparent); }
 }
